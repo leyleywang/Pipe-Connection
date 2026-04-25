@@ -722,43 +722,309 @@ export class WebGLRenderer {
     }
 
     getPipeAtPosition(screenX, screenY) {
+        console.log('getPipeAtPosition - NDC:', screenX.toFixed(3), screenY.toFixed(3));
+        
+        const ray = this.screenPointToRay(screenX, screenY);
+        if (!ray) {
+            console.log('射线创建失败');
+            return null;
+        }
+        
+        console.log('射线起点:', ray.origin.map(v => v.toFixed(3)));
+        console.log('射线方向:', ray.direction.map(v => v.toFixed(3)));
+        console.log('水管数量:', this.pipes.length);
+        
+        let closestPipe = null;
+        let closestDistance = Infinity;
+        
         for (const pipe of this.pipes) {
-            const pipeScreenPos = this.worldToScreen([pipe.x, pipe.y, pipe.z]);
-            if (!pipeScreenPos) continue;
+            const sphereCenter = [pipe.x, pipe.y, pipe.z];
+            const sphereRadius = 1.0;
             
-            const dx = screenX - pipeScreenPos[0];
-            const dy = screenY - pipeScreenPos[1];
-            const distance = Math.sqrt(dx * dx + dy * dy);
+            console.log('检测水管:', pipe.type, '位置:', sphereCenter.map(v => v.toFixed(3)));
             
-            if (distance < 0.5) {
-                return pipe;
+            const distance = this.raySphereIntersection(
+                ray.origin, ray.direction, sphereCenter, sphereRadius
+            );
+            
+            if (distance !== null) {
+                console.log('命中! 距离:', distance.toFixed(3));
+            }
+            
+            if (distance !== null && distance < closestDistance) {
+                closestDistance = distance;
+                closestPipe = pipe;
             }
         }
+        
+        if (closestPipe) {
+            console.log('最近水管:', closestPipe.type, '距离:', closestDistance.toFixed(3));
+        } else {
+            console.log('未命中任何水管');
+        }
+        
+        return closestPipe;
+    }
+
+    screenPointToRay(ndcX, ndcY) {
+        const invProjection = this.invertMatrix(this.projectionMatrix);
+        if (!invProjection) {
+            console.log('投影矩阵求逆失败');
+            return null;
+        }
+        
+        const invView = this.invertMatrix(this.viewMatrix);
+        if (!invView) {
+            console.log('视图矩阵求逆失败');
+            return null;
+        }
+        
+        console.log('相机位置:', this.cameraPosition.map(v => v.toFixed(3)));
+        
+        const nearPoint = this.unprojectPoint(ndcX, ndcY, -1, invProjection, invView);
+        const farPoint = this.unprojectPoint(ndcX, ndcY, 1, invProjection, invView);
+        
+        if (!nearPoint || !farPoint) {
+            console.log('反投影失败');
+            return null;
+        }
+        
+        console.log('近点:', nearPoint.map(v => v.toFixed(3)));
+        console.log('远点:', farPoint.map(v => v.toFixed(3)));
+        
+        const direction = [
+            farPoint[0] - nearPoint[0],
+            farPoint[1] - nearPoint[1],
+            farPoint[2] - nearPoint[2]
+        ];
+        
+        const len = Math.sqrt(
+            direction[0] * direction[0] +
+            direction[1] * direction[1] +
+            direction[2] * direction[2]
+        );
+        
+        if (len === 0) return null;
+        
+        return {
+            origin: nearPoint,
+            direction: [
+                direction[0] / len,
+                direction[1] / len,
+                direction[2] / len
+            ]
+        };
+    }
+
+    unprojectPoint(x, y, z, invProjection, invView) {
+        const clipPoint = [x, y, z, 1];
+        
+        const eyePoint = this.multiplyPointByMatrix4(clipPoint, invProjection);
+        if (eyePoint[3] === 0) return null;
+        
+        const eyePointNormalized = [
+            eyePoint[0] / eyePoint[3],
+            eyePoint[1] / eyePoint[3],
+            eyePoint[2] / eyePoint[3],
+            1
+        ];
+        
+        const worldPoint = this.multiplyPointByMatrix4(eyePointNormalized, invView);
+        if (worldPoint[3] === 0) return null;
+        
+        return [
+            worldPoint[0] / worldPoint[3],
+            worldPoint[1] / worldPoint[3],
+            worldPoint[2] / worldPoint[3]
+        ];
+    }
+
+    raySphereIntersection(rayOrigin, rayDir, sphereCenter, sphereRadius) {
+        const oc = [
+            rayOrigin[0] - sphereCenter[0],
+            rayOrigin[1] - sphereCenter[1],
+            rayOrigin[2] - sphereCenter[2]
+        ];
+        
+        const a = this.dotVector(rayDir, rayDir);
+        const b = 2.0 * this.dotVector(oc, rayDir);
+        const c = this.dotVector(oc, oc) - sphereRadius * sphereRadius;
+        
+        const discriminant = b * b - 4 * a * c;
+        
+        if (discriminant < 0) return null;
+        
+        const t = (-b - Math.sqrt(discriminant)) / (2.0 * a);
+        
+        if (t > 0) return t;
         
         return null;
     }
 
+    multiplyPointByMatrix4(point, matrix) {
+        const x = matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12] * point[3];
+        const y = matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13] * point[3];
+        const z = matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14] * point[3];
+        const w = matrix[3] * point[0] + matrix[7] * point[1] + matrix[11] * point[2] + matrix[15] * point[3];
+        
+        return [x, y, z, w];
+    }
+
     worldToScreen(worldPos) {
-        const gl = this.gl;
+        const homogenous = [worldPos[0], worldPos[1], worldPos[2], 1];
         
-        const clipPos = this.multiplyPointByMatrix(worldPos, this.viewMatrix);
-        const clipPos2 = this.multiplyPointByMatrix(clipPos, this.projectionMatrix);
+        const viewPoint = this.multiplyPointByMatrix4(homogenous, this.viewMatrix);
+        const clipPoint = this.multiplyPointByMatrix4(viewPoint, this.projectionMatrix);
         
-        if (clipPos2[3] <= 0) return null;
+        if (clipPoint[3] <= 0) return null;
         
-        const ndcX = clipPos2[0] / clipPos2[3];
-        const ndcY = clipPos2[1] / clipPos2[3];
+        const ndcX = clipPoint[0] / clipPoint[3];
+        const ndcY = clipPoint[1] / clipPoint[3];
         
         return [ndcX, ndcY];
     }
 
     multiplyPointByMatrix(point, matrix) {
-        const x = matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12];
-        const y = matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13];
-        const z = matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14];
-        const w = matrix[3] * point[0] + matrix[7] * point[1] + matrix[11] * point[2] + matrix[15];
+        const homogenous = point.length === 3 ? [point[0], point[1], point[2], 1] : point;
+        return this.multiplyPointByMatrix4(homogenous, matrix);
+    }
+
+    invertMatrix(mat) {
+        const inv = new Float32Array(16);
         
-        return [x, y, z, w];
+        inv[0] = mat[5] * mat[10] * mat[15] -
+            mat[5] * mat[11] * mat[14] -
+            mat[9] * mat[6] * mat[15] +
+            mat[9] * mat[7] * mat[14] +
+            mat[13] * mat[6] * mat[11] -
+            mat[13] * mat[7] * mat[10];
+
+        inv[4] = -mat[4] * mat[10] * mat[15] +
+            mat[4] * mat[11] * mat[14] +
+            mat[8] * mat[6] * mat[15] -
+            mat[8] * mat[7] * mat[14] -
+            mat[12] * mat[6] * mat[11] +
+            mat[12] * mat[7] * mat[10];
+
+        inv[8] = mat[4] * mat[9] * mat[15] -
+            mat[4] * mat[11] * mat[13] -
+            mat[8] * mat[5] * mat[15] +
+            mat[8] * mat[7] * mat[13] +
+            mat[12] * mat[5] * mat[11] -
+            mat[12] * mat[7] * mat[9];
+
+        inv[12] = -mat[4] * mat[9] * mat[14] +
+            mat[4] * mat[10] * mat[13] +
+            mat[8] * mat[5] * mat[14] -
+            mat[8] * mat[6] * mat[13] -
+            mat[12] * mat[5] * mat[10] +
+            mat[12] * mat[6] * mat[9];
+
+        inv[1] = -mat[1] * mat[10] * mat[15] +
+            mat[1] * mat[11] * mat[14] +
+            mat[9] * mat[2] * mat[15] -
+            mat[9] * mat[3] * mat[14] -
+            mat[13] * mat[2] * mat[11] +
+            mat[13] * mat[3] * mat[10];
+
+        inv[5] = mat[0] * mat[10] * mat[15] -
+            mat[0] * mat[11] * mat[14] -
+            mat[8] * mat[2] * mat[15] +
+            mat[8] * mat[3] * mat[14] +
+            mat[12] * mat[2] * mat[11] -
+            mat[12] * mat[3] * mat[10];
+
+        inv[9] = -mat[0] * mat[9] * mat[15] +
+            mat[0] * mat[11] * mat[13] +
+            mat[8] * mat[1] * mat[15] -
+            mat[8] * mat[3] * mat[13] -
+            mat[12] * mat[1] * mat[11] +
+            mat[12] * mat[3] * mat[9];
+
+        inv[13] = mat[0] * mat[9] * mat[14] -
+            mat[0] * mat[10] * mat[13] -
+            mat[8] * mat[1] * mat[14] +
+            mat[8] * mat[2] * mat[13] +
+            mat[12] * mat[1] * mat[10] -
+            mat[12] * mat[2] * mat[9];
+
+        inv[2] = mat[1] * mat[6] * mat[15] -
+            mat[1] * mat[7] * mat[14] -
+            mat[5] * mat[2] * mat[15] +
+            mat[5] * mat[3] * mat[14] +
+            mat[13] * mat[2] * mat[7] -
+            mat[13] * mat[3] * mat[6];
+
+        inv[6] = -mat[0] * mat[6] * mat[15] +
+            mat[0] * mat[7] * mat[14] +
+            mat[4] * mat[2] * mat[15] -
+            mat[4] * mat[3] * mat[14] -
+            mat[12] * mat[2] * mat[7] +
+            mat[12] * mat[3] * mat[6];
+
+        inv[10] = mat[0] * mat[5] * mat[15] -
+            mat[0] * mat[7] * mat[13] -
+            mat[4] * mat[1] * mat[15] +
+            mat[4] * mat[3] * mat[13] +
+            mat[12] * mat[1] * mat[7] -
+            mat[12] * mat[3] * mat[5];
+
+        inv[14] = -mat[0] * mat[5] * mat[14] +
+            mat[0] * mat[6] * mat[13] +
+            mat[4] * mat[1] * mat[14] -
+            mat[4] * mat[2] * mat[13] -
+            mat[12] * mat[1] * mat[6] +
+            mat[12] * mat[2] * mat[5];
+
+        inv[3] = -mat[1] * mat[6] * mat[11] +
+            mat[1] * mat[7] * mat[10] +
+            mat[5] * mat[2] * mat[11] -
+            mat[5] * mat[3] * mat[10] -
+            mat[9] * mat[2] * mat[7] +
+            mat[9] * mat[3] * mat[6];
+
+        inv[7] = mat[0] * mat[6] * mat[11] -
+            mat[0] * mat[7] * mat[10] -
+            mat[4] * mat[2] * mat[11] +
+            mat[4] * mat[3] * mat[10] +
+            mat[8] * mat[2] * mat[7] -
+            mat[8] * mat[3] * mat[6];
+
+        inv[11] = -mat[0] * mat[5] * mat[11] +
+            mat[0] * mat[7] * mat[9] +
+            mat[4] * mat[1] * mat[11] -
+            mat[4] * mat[3] * mat[9] -
+            mat[8] * mat[1] * mat[7] +
+            mat[8] * mat[3] * mat[5];
+
+        inv[15] = mat[0] * mat[5] * mat[10] -
+            mat[0] * mat[6] * mat[9] -
+            mat[4] * mat[1] * mat[10] +
+            mat[4] * mat[2] * mat[9] +
+            mat[8] * mat[1] * mat[6] -
+            mat[8] * mat[2] * mat[5];
+
+        let det = mat[0] * inv[0] + mat[1] * inv[4] + mat[2] * inv[8] + mat[3] * inv[12];
+
+        if (det === 0) return null;
+
+        det = 1.0 / det;
+
+        for (let i = 0; i < 16; i++) {
+            inv[i] *= det;
+        }
+
+        return inv;
+    }
+
+    dotVector(a, b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+
+    normalizeVector(v) {
+        const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (len === 0) return [0, 0, 0];
+        return [v[0] / len, v[1] / len, v[2] / len];
     }
 
     highlightPipe(pipe) {

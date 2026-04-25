@@ -138,9 +138,16 @@ class PipeConnectionGame {
         const x = (event.clientX - rect.left) / rect.width * 2 - 1;
         const y = -((event.clientY - rect.top) / rect.height * 2 - 1);
         
+        console.log(`点击位置 - screenX: ${event.clientX}, screenY: ${event.clientY}`);
+        console.log(`NDC坐标 - x: ${x.toFixed(3)}, y: ${y.toFixed(3)}`);
+        console.log(`水管数量: ${this.renderer.pipes.length}`);
+        
         const clickedPipe = this.renderer.getPipeAtPosition(x, y);
         if (clickedPipe) {
+            console.log('检测到点击水管:', clickedPipe.type, 'at row:', clickedPipe.row, 'col:', clickedPipe.col);
             this.rotatePipe(clickedPipe);
+        } else {
+            console.log('未检测到水管');
         }
     }
     
