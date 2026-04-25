@@ -277,7 +277,7 @@ export class UIManager {
 
     renderThemeGrid() {
         const gameState = this.game.getGameState();
-        const unlockedThemes = gameState.getUnlockedThemes();
+        const unlockedThemes = gameState.unlockedThemes;
         const currentTheme = gameState.currentTheme;
         
         const themeItems = this.elements.themeGrid.querySelectorAll('.theme-item');
