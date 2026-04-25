@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>水管连接 - 3D闯关游戏</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- UI层 -->
+        <div id="ui-layer">
+            <!-- 主菜单 -->
+            <div id="main-menu" class="menu-screen">
+                <div class="menu-content">
+                    <h1 class="game-title">水管连接</h1>
+                    <p class="game-subtitle">3D闯关益智游戏</p>
+                    
+                    <div class="menu-buttons">
+                        <button id="start-btn" class="menu-btn primary-btn">开始游戏</button>
+                        <button id="levels-btn" class="menu-btn secondary-btn">选择关卡</button>
+                        <button id="themes-btn" class="menu-btn secondary-btn">场景主题</button>
+                        <button id="daily-btn" class="menu-btn secondary-btn">每日任务</button>
+                    </div>
+                    
+                    <div class="player-info">
+                        <div class="info-item">
+                            <span class="info-icon">⭐</span>
+                            <span class="info-label">积分:</span>
+                            <span id="score-display" class="info-value">0</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-icon">🏆</span>
+                            <span class="info-label">已通关:</span>
+                            <span id="completed-display" class="info-value">0/10</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 关卡选择 -->
+            <div id="level-select" class="menu-screen hidden">
+                <div class="menu-content">
+                    <h2 class="screen-title">选择关卡</h2>
+                    <div id="level-grid" class="level-grid"></div>
+                    <button id="back-to-menu" class="menu-btn secondary-btn">返回主菜单</button>
+                </div>
+            </div>
+            
+            <!-- 主题选择 -->
+            <div id="theme-select" class="menu-screen hidden">
+                <div class="menu-content">
+                    <h2 class="screen-title">场景主题</h2>
+                    <div id="theme-grid" class="theme-grid">
+                        <div class="theme-item locked" data-theme="city">
+                            <div class="theme-preview city-preview"></div>
+                            <div class="theme-info">
+                                <h3>城市</h3>
+                                <p>现代化城市管道系统</p>
+                            </div>
+                            <div class="theme-lock">🔒</div>
+                        </div>
+                        <div class="theme-item" data-theme="farm">
+                            <div class="theme-preview farm-preview"></div>
+                            <div class="theme-info">
+                                <h3>农场</h3>
+                                <p>乡村农场灌溉系统</p>
+                            </div>
+                        </div>
+                        <div class="theme-item locked" data-theme="factory">
+                            <div class="theme-preview factory-preview"></div>
+                            <div class="theme-info">
+                                <h3>工厂</h3>
+                                <p>工业厂房管道网络</p>
+                            </div>
+                            <div class="theme-lock">🔒</div>
+                        </div>
+                    </div>
+                    <button id="back-from-themes" class="menu-btn secondary-btn">返回主菜单</button>
+                </div>
+            </div>
+            
+            <!-- 每日任务 -->
+            <div id="daily-tasks" class="menu-screen hidden">
+                <div class="menu-content">
+                    <h2 class="screen-title">每日任务</h2>
+                    <div id="task-list" class="task-list"></div>
+                    <button id="back-from-daily" class="menu-btn secondary-btn">返回主菜单</button>
+                </div>
+            </div>
+            
+            <!-- 游戏界面 -->
+            <div id="game-screen" class="game-screen hidden">
+                <div class="game-header">
+                    <div class="header-left">
+                        <button id="pause-btn" class="icon-btn">⏸️</button>
+                        <span class="level-indicator">关卡 <span id="current-level">1</span></span>
+                    </div>
+                    <div class="header-center">
+                        <span id="moves-display">操作: 0</span>
+                    </div>
+                    <div class="header-right">
+                        <span class="header-score">⭐ <span id="game-score">0</span></span>
+                    </div>
+                </div>
+                
+                <div class="game-controls">
+                    <button id="hint-btn" class="control-btn">
+                        <span class="btn-icon">💡</span>
+                        <span class="btn-text">提示 (-10分)</span>
+                    </button>
+                    <button id="preview-btn" class="control-btn">
+                        <span class="btn-icon">👁️</span>
+                        <span class="btn-text">预览 (-50分)</span>
+                    </button>
+                    <button id="reset-btn" class="control-btn">
+                        <span class="btn-icon">🔄</span>
+                        <span class="btn-text">重置</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 暂停菜单 -->
+            <div id="pause-menu" class="menu-screen hidden">
+                <div class="menu-content">
+                    <h2 class="screen-title">游戏暂停</h2>
+                    <div class="menu-buttons">
+                        <button id="resume-btn" class="menu-btn primary-btn">继续游戏</button>
+                        <button id="restart-btn" class="menu-btn secondary-btn">重新开始</button>
+                        <button id="quit-btn" class="menu-btn secondary-btn">退出关卡</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 胜利弹窗 -->
+            <div id="win-modal" class="modal-screen hidden">
+                <div class="modal-content">
+                    <h2 class="modal-title">🎉 恭喜通关!</h2>
+                    <div class="win-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">操作次数</span>
+                            <span id="win-moves" class="stat-value">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">获得积分</span>
+                            <span id="win-score" class="stat-value">+0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">总积分</span>
+                            <span id="win-total-score" class="stat-value">0</span>
+                        </div>
+                    </div>
+                    <div class="win-buttons">
+                        <button id="next-level-btn" class="menu-btn primary-btn">下一关</button>
+                        <button id="win-quit-btn" class="menu-btn secondary-btn">返回主菜单</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 消息提示 -->
+        <div id="message-toast" class="message-toast hidden"></div>
+    </div>
+    
+    <script type="module" src="main.js"></script>
+</body>
+</html>
